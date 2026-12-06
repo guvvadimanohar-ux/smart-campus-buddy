@@ -1,37 +1,46 @@
 # SmartCampus Buddy
 
-A Next.js student portal for shared academic files, cohort timetables, campus events and confidential grievance tracking. The site uses Supabase Auth, PostgreSQL and private Storage. AI Buddy reads academic records and approved documents through server-side tools.
+[Open the live website](https://smartcampus-buddy.vercel.app/) · [Sign in](https://smartcampus-buddy.vercel.app/login) · [Create an account](https://smartcampus-buddy.vercel.app/signup) · [Check service health](https://smartcampus-buddy.vercel.app/api/health)
 
-## Run on a Mac
+SmartCampus Buddy brings course materials, class schedules, campus events and grievance tracking into one student portal. Students can find a past paper, check a schedule change or ask AI Buddy about an upcoming event. Staff manage campus information and review reports through a separate desk.
 
-1. Use Node 22.18 or newer. Install the locked dependencies with `npm ci`.
-2. For a new installation, copy `.env.example` to `.env.local`. Preserve an existing local configuration. Keep the private file on your Mac.
-3. In your staging Supabase project, open **Settings → API Keys**. Copy the project URL, the publishable key or legacy anon JWT, and the secret key or legacy service-role JWT into the corresponding variables. The private key must belong to the same project. The project reference, database password and Supabase account token serve different purposes.
-4. Personal and college email addresses are accepted. Existing installations should apply 008_personal_emails.sql once.
-5. Install the database as described below. In **Authentication → URL Configuration**, set the site URL to your staging origin. Add the local and hosted confirmation redirects ending in `/auth/confirm` and `/auth/confirm?flow=recovery`. Enable email/password sign-in and email confirmation. Configure transactional email for your institution.
-6. Run `npm run dev` and open http://localhost:3000. Open `/api/health` to check whether the public catalog function and private upload metadata can be read. A 503 reports the failed dependency.
+## Explore the portal
 
-## Install on staging
+| Feature | What you can do |
+| --- | --- |
+| Student dashboard | Review recent materials, upcoming events and your academic schedule. |
+| Notes and question papers | Browse shared files, upload resources, download a copy and remove your own uploads. |
+| Timetable | Check the weekly schedule for your branch, semester and section, including date-specific changes. |
+| Events | Browse the campus calendar and export events to a calendar app. |
+| AI Buddy | Ask questions such as “What events are coming up?” and follow links to campus records. |
+| Grievance desk | Submit a report and track its status with a ticket number and private token. |
+| Staff workspace | Manage events, schedules and approved documents, update cases and keep internal notes. |
 
-The migrations support a fresh Supabase project and the recovered schema. They retain existing rows, revoke the old public complaint policies and hide legacy resource URLs that do not refer to verified private objects. Review any existing policies on storage.objects before applying to an existing project. A pre-existing policy that grants blanket object access can defeat bucket isolation. Existing duplicate timetable rows for the same cohort/day must be reconciled before applying the unique index.
+**Keep your grievance receipt.** Reports are separate from student accounts. Signing in again cannot recover a lost tracking token.
 
-For the first installation, run the following in the project folder on macOS. This copies the ordered SQL to the clipboard.
+## How it works
+
+The web app uses Next.js App Router, React 19 and TypeScript. Tailwind CSS 4, Framer Motion and Three.js support the interface. Vercel hosts the web app and API routes. Supabase provides authentication, PostgreSQL and private file storage.
+
+1. **Sign-in** — Supabase Auth verifies the user. The server reads their profile to determine their cohort and role.
+2. **File sharing** — The server authorizes a signed upload and checks the stored file before publishing it. Retrying completion uses the same upload ID. Downloads use short-lived signed links.
+3. **Campus questions** — AI Buddy uses read-only tools under the student's session. Grievance records are excluded. For document questions, a separate Python worker extracts approved PDF text, runs OCR where needed and indexes passages for retrieval.
+4. **Grievances** — The database stores a hash of the tracking token. Staff can review case details and internal notes. The optional notification worker sends a link to the staff queue without including the report narrative.
+
+## Run locally
+
+Install Node.js 22.18 or newer, npm and Git. Use a separate Supabase project for development.
 
 ```sh
-npm run --silent staging:sql | pbcopy
+git clone https://github.com/guvvadimanohar-ux/smart-campus-buddy.git
+cd smart-campus-buddy
+npm ci
+cp -n .env.example .env.local
 ```
 
-Open **Supabase → SQL Editor → New query**, paste, inspect, and run once. The installer wraps the ordered migrations in one transaction. A failure rolls it back. Keep applied migration history if applying individual files instead. Do not rerun the full installer after success. The SQL creates both private buckets. The vector extension must be available in the extensions schema.
+### Configure the environment
 
-Sign up, verify the email and inspect the new UUID in **Authentication → Users**. In SQL Editor promote only the intended account, substituting its verified UUID. Subsequent role changes can also use the admin-only set_campus_role function.
-
-```sql
-update public.profiles set role = 'admin' where id = '<verified user UUID>';
-```
-
-Use `grievance_staff` instead of `admin` for a desk reviewer. Staff and admins manage weekly schedules and date-specific overrides under `/manage`. Staff and admins manage events, approved documents and the grievance queue. Publish announcements through the announcements table using the admin role.
-
-## Environment
+Fill in `.env.local` using credentials from the same Supabase project. Keep this file out of Git. Only browser-safe values belong in variables starting with `NEXT_PUBLIC_`.
 
 | Variables | Purpose |
 | --- | --- |
@@ -43,7 +52,40 @@ Use `grievance_staff` instead of `admin` for a desk reviewer. Staff and admins m
 | CRON_SECRET | Random secret for Vercel’s scheduled cleanup request |
 | RESEND_API_KEY, MAIL_FROM, STAFF_EMAIL | Verified sender and recipient for urgent grievance alerts |
 
-## Project structure
+Set `NEXT_PUBLIC_SITE_URL` to `http://localhost:3000` for local development. Configure the model, embeddings and email credentials for the integrations you plan to run.
+
+### Initialize Supabase
+
+For a **fresh database**, run the following from the repository root on macOS.
+
+```sh
+npm run --silent staging:sql | pbcopy
+```
+
+On other platforms, run `npm run --silent staging:sql` and copy the SQL output. Review it in **Supabase → SQL Editor** and run it once. The installer creates the schema and private buckets. The vector extension must be available in the extensions schema. For an existing database, review migration history and apply only pending migrations.
+
+In **Authentication → URL Configuration**, set the site URL to your app origin. Allow the following callbacks for local development and add the corresponding URLs for your hosted domain.
+
+- `http://localhost:3000/auth/confirm`
+- `http://localhost:3000/auth/confirm?flow=recovery`
+
+Enable email/password authentication and email confirmation. Personal and college email addresses are supported.
+
+### Start the app
+
+```sh
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000), create an account and verify your email. Check [local health](http://localhost:3000/api/health). A successful response looks like this.
+
+```json
+{"ready":true,"catalog":"ready","uploadMetadata":"ready"}
+```
+
+This checks the catalog function and upload metadata access. Test actual file transfers, email delivery and AI responses separately.
+
+## Repository guide
 
 | Directory | Responsibility |
 | --- | --- |
@@ -57,50 +99,66 @@ Use `grievance_staff` instead of `admin` for a desk reviewer. Staff and admins m
 | workers | Approved PDF indexing, OCR, embeddings and urgent mail delivery |
 | tests | Domain tests, production request tests and staging browser workflows |
 
-## Important operation details
+## Staff setup
 
-- File publication locks the upload session and uses its UUID as the published row ID. Completing the same upload again returns the same ID. Storage objects live at kind/owner/UUID.extension. PDF/JPEG/PNG signatures and the DOCX package are checked after storage. File checks do not constitute malware scanning.
-- The download endpoint checks access, signs a 60-second URL and increments the count on issuance. Deletion removes the catalog row transactionally, then removes the object. A daily sweep retries incomplete deletions and abandons pending uploads older than 24 hours.
-- Timetable lookups resolve the authenticated profile’s cohort. All class dates use Asia/Kolkata. Event calendar exports encode the underlying instant in UTC.
-- Grievance receipts use a public ticket number and a separate random 256-bit token. Only a hash is stored. Reports are never tied to an account ID, so the dashboard requires the receipt to track a report. Only staff can see descriptions or internal notes. Admins can reopen a resolved case. Review hosting and proxy log retention before making privacy claims.
-- AI Buddy shares a single backend between the page and dialog. It validates the selected read-only tool and its arguments. Academic retrieval uses the viewer’s session. Grievance records are excluded. The model provider processes the conversation and returned records. Document embedding providers process approved text.
-- The worker queues PDF editions, extracts text by page, applies OCR to pages with insufficient text, indexes bounded chunks, then activates the edition atomically. Failed editions leave the previous version active. To retry a failed edition, set its state back to queued in the staff-operated database.
-- Install Python 3.11+ and Tesseract on the worker host. In a virtual environment run `pip install -r workers/requirements.txt`. Inject the private environment through your process manager. Schedule `python workers/campus.py index` and `python workers/campus.py notify` every minute. The website’s Vercel deployment does not run these Python jobs. The notification email contains a staff-queue link and no grievance narrative.
+Verify the intended account UUID under **Authentication → Users** before assigning a role. Use `grievance_staff` for a reviewer. Reserve `admin` for administrators who need role management or case reopening. The first administrator can be provisioned by the database operator in SQL Editor.
 
-### Run the workers in a container
-
-Build from the worker directory so the image contains only the worker and its dependencies.
-
-```sh
-docker build -t smartcampus-worker ./workers
+```sql
+update public.profiles
+set role = 'admin'
+where id = '<verified user UUID>';
 ```
 
-Configure two scheduled jobs on the worker host using this image. Pass `index` to one and `notify` to the other. Each invocation processes one batch and exits. For a staging run, pass the environment at runtime with `docker run --rm --env-file .env.local smartcampus-worker index` or the same command ending in `notify`. Set `NEXT_PUBLIC_SITE_URL` to a URL staff can open before using live mail delivery.
+## Background jobs
 
-## Verification
+The Vercel web deployment runs separately from the Python jobs. On a worker host with Python 3.11+ and Tesseract, install the dependencies in a virtual environment.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r workers/requirements.txt
+```
+
+Supply secrets through the worker host. Schedule each command once per minute. Each processes one batch and exits.
+
+```sh
+python workers/campus.py index
+python workers/campus.py notify
+```
+
+The indexer activates a new document edition only after processing succeeds. Use the same 1536-dimensional embedding model in the web app and worker. For urgent alerts, configure a verified sender, staff inbox and reachable site URL.
+
+## Testing
 
 ```sh
 npm run lint
 npx tsc --noEmit
 npm run build
 npm test
-npm audit
 ```
 
-The Node tests run against the built Next request handler. They cover public rendering, anonymous redirects, API error status, personal and college email validation, consent, upload limits, file type checks, campus clock boundaries and iCalendar output.
+For browser tests, use a dedicated staging database, two confirmed student accounts and a separate staff reviewer. Configure test credentials locally according to the scripts in `tests/`. Install Playwright and Chromium in the Python environment.
 
-Use a dedicated staging database to run `supabase/tests/access.sql` in SQL Editor. It creates short-lived access-control fixtures and rolls back. Test with two confirmed students and a separate staff reviewer. In a Python virtual environment install Playwright (`pip install playwright`, then `python -m playwright install chromium`). Export TEST_SITE_URL, TEST_EMAIL_A, TEST_PASSWORD_A, TEST_EMAIL_B and TEST_PASSWORD_B to the test process. Run `python tests/staging.py` for a real upload, completion retry, second-session download, forbidden deletion, owner delete and logout. Run `python tests/viewports.py` for five guest pages at four widths.
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+npm run test:uploads
+npm run test:grievances
+```
 
-Before production, verify email confirmation and recovery via real mail, staff queue transitions, RAG citations for the correct edition, urgent email delivery, and failure recovery. Measure Lighthouse on a production build, separate from the development server.
+Check upload retries, owner-only deletion, logout, ticket tracking and internal-note privacy. Also verify email recovery with a real inbox and compare AI answers with the calendar or approved document edition.
 
-## Vercel
+## Deploy to Vercel
 
-Import the project with the Next.js preset. Add the environment variables for the intended Preview or Production environment. Apply migrations to the matching database, configure authentication redirects and supply the separate worker. Build and test a preview before promoting it. The daily cleanup is declared in vercel.json. Use different credentials and databases for staging and production.
+1. Import the [GitHub repository](https://github.com/guvvadimanohar-ux/smart-campus-buddy) using the Next.js preset.
+2. Add environment variables to the intended Vercel environment. Use separate Supabase projects for preview and production. Keep service credentials server-side.
+3. Set the production site URL in Vercel and Supabase, then allow the production confirmation and recovery callbacks.
+4. Apply pending migrations, deploy and check [production health](https://smartcampus-buddy.vercel.app/api/health). Redeploy after changing environment variables.
+5. Check the cleanup schedule in `vercel.json`, configure the separate workers and test sign-in, uploads and staff workflows.
 
-## Recovery audit and removals
+## Operational notes
 
-The previous login, signup and navigation trusted browser identity. Notes and papers saved browser-local references. The timetable, events and dashboard used hard-coded records. Both grievance pages read a local complaint list, and chat returned keyword-based claims. The home page displayed invented counts and a zero-trace guarantee.
-
-Removed lib/data/mock-store.ts, the superseded lib/supabase/middleware.ts and root middleware.ts, and replaced supabase/schema.sql with migrations. Removed the recovered Navbar, Footer, MobileBottomNav, FloatingActionButton and AiChatWidget components in favor of the shared shell, resource dialog and shared chat. Removed the unused PostCSS config, Tailwind tooling, React Hook Form, clsx and tailwind-merge after replacing the old UI. Removed five unused starter SVGs, replaced the starter favicon with the campus bookmark, and removed the unused browser-client wrapper after switching to signed transfers. DESIGN.md records the current design decisions.
-
-Have a lawyer review the policy pages. The campus operator must provide its legal identity, privacy contact, retention periods and erasure process for launch.
+- Campus schedules use Asia/Kolkata. Calendar exports encode event times in UTC.
+- File format checks do not scan for malware. Review storage access policies before opening uploads to a wider audience.
+- Configure transactional email for confirmation and recovery. Urgent staff notifications use a separate delivery path.
+- Review provider data handling, log retention and institutional privacy requirements before processing sensitive reports. AI providers may process conversations and retrieved academic content.
