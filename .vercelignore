@@ -1,0 +1,6 @@
+.env*
+!.env.example
+node_modules
+.next
+workers/__pycache__
+tests/__pycache__

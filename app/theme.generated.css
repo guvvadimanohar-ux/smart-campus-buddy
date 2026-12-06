@@ -1,0 +1,13 @@
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+:root, :host {
+  --color-primary: #304bac;
+  --color-accent: #7054ae;
+  --color-surface: #ffffff;
+  --color-text: #15263f;
+  --color-success: #176348;
+  --color-warning: #885100;
+  --color-danger: #9d3048;
+  --spacing: .25rem;
+  --radius-2xl: 1rem;
+  --text-display: clamp(2.8rem, 6vw, 5.4rem);
+}
